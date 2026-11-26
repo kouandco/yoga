@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flow Count</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flow Count">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Flow Count</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+/* Deliberate single dark look: trading-terminal black with amber labels; green = inhale, red = exhale.
+   Layout: cue card (pose figure + breath + cues) is the hero, beat bar under it, transport, settings + music folded away. */
+:root {
+  --bg: #000000;
+  --surface: #0c0c0c;
+  --ink: #f0f0f0;
+  --muted: #8c8c8c;
+  --line: #262626;
+  --accent: #ffa028;
+  --accent-soft: #3a2608;
+  --in: #22d46b;
+  --in-dim: #0c3a20;
+  --ex: #ff4438;
+  --ex-dim: #451512;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --cond: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 15px; line-height: 1.4;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 10px 40px;
+}
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.label { font-family: var(--cond); font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--accent); font-weight: 600; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+h1 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.spent { font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
+.song { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.song .name { flex: 0 1 auto; min-width: 0; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.song input { flex: 1; min-width: 0; accent-color: var(--accent); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 14px; display: grid; grid-template-columns: 42% 1fr; gap: 14px; align-items: center; }
+.fig { width: 100%; aspect-ratio: 1; max-width: 100%; }
+.fig svg { width: 100%; height: 100%; display: block; }
+.fig .bodyline { fill: none; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.fig .ground { stroke: var(--line); stroke-width: 2; }
+.side { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.breath { font-weight: 600; font-size: 30px; letter-spacing: 0.06em; line-height: 1; }
+.c-in { color: var(--in); stroke: var(--in); }
+.c-ex { color: var(--ex); stroke: var(--ex); }
+.c-rd { color: var(--accent); stroke: var(--accent); }
+.cues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cues li { display: grid; grid-template-columns: 1.2em 1fr; gap: 6px; align-items: baseline; font-size: 15px; }
+.cues .ar { color: var(--accent); font-weight: 600; text-align: center; }
+.cues .pt { color: var(--muted); font-family: var(--cond); text-transform: uppercase; font-size: 12px; letter-spacing: .06em; display: block; }
+.count { font-size: 56px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.count small { font-size: 18px; color: var(--muted); }
+.names { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pose { font-size: 16px; font-weight: 500; }
+.sk { font-size: 13px; color: var(--muted); font-style: italic; }
+
+.bar { display: flex; gap: 6px; height: 40px; }
+.bar.n8 { gap: 4px; }
+.cell { flex: 1; min-width: 0; border-radius: 3px; background: var(--line); position: relative; overflow: hidden; display: grid; place-items: center; }
+.cell .fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: var(--accent-soft); }
+.cell.in .fill { background: var(--in-dim); }
+.cell.in.on .fill { background: var(--in); }
+.cell.ex .fill { background: var(--ex-dim); }
+.cell.ex.on .fill { background: var(--ex); }
+.cell.rd.on .fill { background: var(--accent); }
+.cell span { position: relative; font-weight: 500; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cell.one span { color: var(--accent); }
+.cell.on span { color: var(--bg); }
+
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+  padding: 10px 14px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { transform: scale(.97); }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.transport { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.startbtn { border-color: var(--accent); color: var(--accent); font-weight: 600; padding: 14px; text-transform: uppercase; letter-spacing: .06em; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 7px 12px; background: transparent; font-size: 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); font-weight: 600; }
+.flows { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prog { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 7px 10px; }
+.prog::after { content: " ▾"; color: var(--accent); }
+.steps { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; max-height: 50vh; overflow-y: auto; }
+.steps li button { width: 100%; display: grid; grid-template-columns: 2.2em 1.8em 1fr; gap: 6px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 9px 12px; font-size: 14px; }
+.steps li.now button { background: var(--accent-soft); }
+.steps .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.steps .b-i { color: var(--in); }
+.steps .b-e { color: var(--ex); }
+
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+summary { padding: 12px 14px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; color: var(--accent); }
+details[open] summary::after { content: "−"; }
+.inner { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.bpmin { display: flex; align-items: baseline; gap: 6px; }
+.bpmin input { font-family: var(--mono); font-size: 28px; width: 4.2ch; border: 0; border-bottom: 1px dashed var(--muted); background: transparent; color: var(--ink); padding: 0; font-variant-numeric: tabular-nums; }
+.bpmin small { color: var(--muted); font-size: 13px; }
+.toggle { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.list li { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+.list li:first-child { border-top: 0; }
+.list li.cur .tname { color: var(--accent); }
+.tname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbpm { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.x { border: 0; background: none; color: var(--muted); padding: 4px 8px; font-size: 18px; }
+.empty { color: var(--muted); font-size: 13px; cursor: default !important; }
+@media (max-width: 380px) { .card { grid-template-columns: 38% 1fr; } .breath { font-size: 26px; } }
+@media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Flow Count</h1>
+    <span class="spent" id="spent" title="Time spent">0:00</span>
+  </header>
+
+  <div class="song" id="songRow" hidden>
+    <span class="name" id="tname"></span><span id="tcur">0:00</span><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Song position"><span id="tdur">0:00</span>
+  </div>
+
+  <section class="card" aria-live="polite">
+    <div class="fig"><svg viewBox="0 0 100 100" id="fig" aria-hidden="true"></svg></div>
+    <div class="side">
+      <div class="breath c-rd" id="breath">READY</div>
+      <div id="cueBox"></div>
+    </div>
+    <div class="names"><span class="pose" id="pose">Mountain</span><span class="sk" id="sk">Tadasana</span></div>
+  </section>
+
+  <div class="bar" id="bar"></div>
+
+  <div class="flows">
+    <span class="seg" role="group" aria-label="Sequence">
+      <button data-flow="A">Sun A</button><button data-flow="B">Sun B</button><button data-flow="AB">A + B</button>
+    </span>
+    <button class="prog" id="prog" aria-expanded="false" aria-label="Choose a step"></button>
+  </div>
+  <ol class="steps" id="steps" hidden></ol>
+
+  <button id="start" class="startbtn">Start sequence</button>
+  <div class="transport">
+    <button id="restart" aria-label="Restart">↺</button>
+    <button id="play" class="primary">Play</button>
+    <button id="prev" aria-label="Previous step">◀</button>
+    <button id="next" aria-label="Next step">▶</button>
+  </div>
+
+  <details>
+    <summary class="label">Settings</summary>
+    <div class="inner">
+      <div class="row">
+        <label class="bpmin"><input id="bpmIn" type="number" inputmode="decimal" step="0.1" min="30" max="240" value="72.0" aria-label="Beats per minute"><small>BPM</small></label>
+        <span class="seg" role="group" aria-label="Beats per cycle"><button id="n4">4</button><button id="n8">8</button></span>
+      </div>
+      <div class="row">
+        <span class="label">Breath</span>
+        <span class="seg" role="group" aria-label="Breath length"><button id="bCycle">Full cycle</button><button id="bHalf">Half cycle</button></span>
+      </div>
+      <button id="mark">Tap on beat 1</button>
+      <label class="toggle"><input type="checkbox" id="cue" checked> Cue sound each cycle</label>
+    </div>
+  </details>
+
+  <details>
+    <summary class="label">Music</summary>
+    <div class="inner">
+      <ul class="list" id="list"></ul>
+      <button id="add">+ Add songs</button>
+      <input id="file" type="file" accept="audio/*" multiple hidden>
+    </div>
+  </details>
+</div>
+
+<audio id="audio" preload="auto" playsinline></audio>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const audio = $('audio');
+
+  // ---------- poses: side-view stick figures, facing right, ground at y=95 ----------
+  const P = {
+    mtn:   { n: 'Mountain', s: 'Tadasana', h: [50, 20], L: [[50,28,50,58],[50,58,50,77,50,95,57,95],[50,32,50,45,51,58]] },
+    vol:   { n: 'Volcano', s: 'Urdhva Hastasana', h: [51, 20], L: [[50,28,50,58],[50,58,50,77,50,95,57,95],[50,32,53,18,55,4]] },
+    fold:  { n: 'Fwd Fold', s: 'Uttanasana', h: [57, 87], L: [[48,56,55,80],[48,56,50,75,50,95,57,95],[55,80,58,88,62,95]] },
+    half:  { n: 'Hands on Shins', s: 'Ardha Uttanasana', h: [81, 55], L: [[46,56,74,57],[46,56,48,76,48,95,55,95],[72,57,62,68,52,78]] },
+    chat:  { n: 'Four Limbed', s: 'Chaturanga Dandasana', h: [78, 83], L: [[38,89,70,86],[38,89,24,91,10,93,8,95],[68,86,58,87,62,95]] },
+    up:    { n: 'Up Dog', s: 'Urdhva Mukha Svanasana', h: [67, 56], L: [[42,90,61,64],[42,90,26,93,10,94,6,95],[60,66,61,80,62,95]] },
+    down:  { n: 'Down Dog', s: 'Adho Mukha Svanasana', h: [67, 82], L: [[45,48,62,73],[45,48,36,70,27,92,21,95],[62,73,70,84,77,95]] },
+    chair: { n: 'Chair', s: 'Utkatasana', h: [54, 31], L: [[40,68,51,40],[40,68,60,78,52,95,60,95],[51,43,56,28,61,14]] },
+    w1r:   { n: 'Warrior 1 R', s: 'Virabhadrasana 1 R', h: [50, 22], L: [[50,30,50,60],[50,60,68,74,68,95,76,95],[50,60,36,77,22,95,17,93],[50,34,51,20,52,6]] },
+  };
+  // same facing as Warrior 1 R; only the front foot changes, marked by a small letter at that foot
+  P.w1r.foot = 'R';
+  P.w1l = { n: 'Warrior 1 L', s: 'Virabhadrasana 1 L', h: P.w1r.h, L: P.w1r.L, foot: 'L' };
+
+  // ---------- sequences: [breath, "Part:Direction|…", pose] ; '' breath = setup ; '#n' = hold count ----------
+  const VINYASA_IN = ['i', 'Arms:Push up|Chest:Up', 'up'];
+  const TO_DOWN = ['e', 'Push:All the way back', 'down'];
+  const HOLDS = [1, 2, 3, 4, 5].flatMap(k => [['i', '#' + k], ['e', '#' + k]]);
+  const SEQ = {
+    A: [
+      ['', 'Arms:Side|Palms:Fwd|Core:Engaged|Gaze:Fwd', 'mtn'],
+      ['i', 'Arms:Up|Look:Up', 'vol'],
+      ['e', 'Fold:Fwd', 'fold'],
+      ['i', 'Hands:On shins|Look:Fwd|Back:Straight', 'half'],
+      ['e', 'Hands:On mat|Step or Jump:Back|Body:Half-way down', 'chat'],
+      VINYASA_IN, TO_DOWN, ...HOLDS,
+      ['i', 'Step or Jump:Fwd to front of mat|Hands:On shins|Look:Fwd|Back:Straight', 'half'],
+      ['e', 'Fold:Fwd', 'fold'],
+      ['i', 'Rise:Up|Arms:Up|Look:Up', 'vol'],
+      ['e', 'Arms:Down on the side|Palms:Fwd|Core:Engaged|Gaze:Fwd', 'mtn'],
+    ],
+    B: [
+      ['i', 'Arms:Up|Sit:Back', 'chair'],
+      ['e', 'Fold:Fwd', 'fold'],
+      ['i', 'Hands:On shins|Look:Fwd|Back:Straight', 'half'],
+      ['e', 'Hands:On mat|Step or Jump:Back|Body:Half-way down', 'chat'],
+      VINYASA_IN, TO_DOWN,
+      ['i', 'Right Foot:Fwd|Arms:Up', 'w1r'],
+      ['e', 'Hands:On mat|Step:Back|Body:Half-way down', 'chat'],
+      VINYASA_IN, TO_DOWN,
+      ['i', 'Left Foot:Fwd|Arms:Up', 'w1l'],
+      ['e', 'Hands:On mat|Step:Back|Body:Half-way down', 'chat'],
+      VINYASA_IN, TO_DOWN, ...HOLDS,
+      ['i', 'Step or Jump:Fwd to front of mat|Hands:On shins|Look:Fwd|Back:Straight', 'half'],
+      ['e', 'Fold:Fwd', 'fold'],
+      ['i', 'Rise:Up|Arms:Up|Sit:Back', 'chair'],
+      ['e', 'Arms:Down on the side|Palms:Fwd|Core:Engaged|Gaze:Fwd', 'mtn'],
+    ],
+  };
+  const ARROW = { 'Up': '↑', 'Push up': '↑', 'Fwd': '→', 'Fwd to front of mat': '→', 'Back': '←', 'All the way back': '←',
+    'Side': '↓', 'Down on the side': '↓', 'Half-way down': '↓', 'On mat': '↓', 'On shins': '↓', 'Straight': '—', 'Engaged': '●' };
+
+  // every practice starts from Tadasana
+  const READY = { b: '', cues: parse('Arms:Side|Palms:Fwd|Core:Engaged|Gaze:Fwd'), pose: 'mtn' };
+  function build(key) {
+    const raw = key === 'AB' ? [...SEQ.A, ...SEQ.B] : SEQ[key];
+    let setup = null, last = 'mtn'; const steps = [];
+    for (const [b, c, p] of raw) {
+      if (!b) { setup = { b: '', cues: parse(c), pose: p }; last = p; continue; }
+      if (c.startsWith('#')) steps.push({ b, hold: +c.slice(1), pose: last });
+      else { steps.push({ b, cues: parse(c), pose: p }); last = p; }
+    }
+    return { setup: setup || READY, steps };
+  }
+  function parse(c) { return c.split('|').map(x => { const [p, d] = x.split(':'); return { p, d }; }); }
+
+  // ---------- state ----------
+  const S = { tracks: [], cur: null, bpm: 72, offset: 0, playing: false, mStart: 0, mPaused: 0, lastIdx: null, cue: true, N: 4, breath: 'cycle',
+    spent: 0, lastT: 0, flowKey: 'A', flow: null, step: 0, pending: true, armed: false, lastBreath: null, shown: null };
+  let actx = null, db = null, wake = null;
+  try {
+    S.cue = localStorage.getItem('fc-cue') !== '0'; S.N = localStorage.getItem('fc-n') === '8' ? 8 : 4;
+    S.breath = localStorage.getItem('fc-breath') === 'half' ? 'half' : 'cycle';
+    const f = localStorage.getItem('fc-flow'); if (SEQ[f] || f === 'AB') S.flowKey = f;
+  } catch (e) {}
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  S.flow = build(S.flowKey);
+  $('cue').checked = S.cue;
+
+  const period = () => 60 / S.bpm;
+  const breathBeats = () => S.breath === 'half' ? S.N / 2 : S.N;
+  const clock = () => S.cur ? audio.currentTime : (S.playing ? (performance.now() - S.mStart) / 1000 : S.mPaused);
+  const beatPos = () => (clock() - S.offset) / period();
+  const curB = () => Math.floor(beatPos() / breathBeats());
+  const parity = b => (((b % 2) + 2) % 2 === 0 ? 'i' : 'e');   // free breathing while at READY
+  function normOffset() { const bar = S.N * period(); S.offset = ((S.offset % bar) + bar) % bar; }
+  // keep the same step on screen when timing settings change
+  function keepStep(fn) { fn(); S.lastBreath = null; }
+
+  // ---------- bar ----------
+  let cells = [];
+  function buildBar() {
+    const bar = $('bar'); bar.innerHTML = ''; bar.className = 'bar n' + S.N; cells = [];
+    for (let i = 0; i < S.N; i++) {
+      const c = document.createElement('div'); c.className = 'cell' + (i === 0 ? ' one' : '');
+      c.innerHTML = `<div class="fill"></div><span>${i + 1}</span>`;
+      bar.appendChild(c); cells.push({ el: c, fill: c.firstChild });
+    }
+  }
+  function pressed() {
+    $('n4').setAttribute('aria-pressed', S.N === 4); $('n8').setAttribute('aria-pressed', S.N === 8);
+    $('bCycle').setAttribute('aria-pressed', S.breath === 'cycle'); $('bHalf').setAttribute('aria-pressed', S.breath === 'half');
+    document.querySelectorAll('[data-flow]').forEach(b => b.setAttribute('aria-pressed', b.dataset.flow === S.flowKey));
+  }
+  $('n4').onclick = () => { keepStep(() => { S.N = 4; normOffset(); }); buildBar(); pressed(); store('fc-n', 4); };
+  $('n8').onclick = () => { keepStep(() => { S.N = 8; normOffset(); }); buildBar(); pressed(); store('fc-n', 8); };
+  $('bCycle').onclick = () => { keepStep(() => S.breath = 'cycle'); pressed(); store('fc-breath', 'cycle'); };
+  $('bHalf').onclick = () => { keepStep(() => S.breath = 'half'); pressed(); store('fc-breath', 'half'); };
+  document.querySelectorAll('[data-flow]').forEach(b => b.onclick = () => {
+    S.flowKey = b.dataset.flow; S.flow = build(S.flowKey); renderSteps(); goTo(0);
+    pressed(); store('fc-flow', S.flowKey);
+  });
+
+  // ---------- cue card ----------
+  function figSVG(key, cls) {
+    const p = P[key]; if (!p) return '';
+    return `<line class="ground" x1="2" y1="96.5" x2="98" y2="96.5"></line>` +
+      p.L.map(l => `<polyline class="bodyline ${cls}" points="${l.join(' ')}"></polyline>`).join('') +
+      `<circle class="bodyline ${cls}" cx="${p.h[0]}" cy="${p.h[1]}" r="6"></circle>` +
+      (p.foot ? `<text x="86" y="92" font-size="11" font-weight="600" fill="var(--accent)" font-family="var(--mono)">${p.foot}</text>` : '');
+  }
+  function showStep(step, label, cls, idx) {
+    const key = [S.flowKey, idx, label].join('|'); if (key === S.shown) return; S.shown = key;
+    $('fig').innerHTML = figSVG(step.pose, cls);
+    const br = $('breath'); br.textContent = label; br.className = 'breath ' + cls;
+    const box = $('cueBox'); box.innerHTML = '';
+    if (step.hold) {
+      box.innerHTML = `<div class="count">${step.hold}<small>/5</small></div>`;
+    } else {
+      const ul = document.createElement('ul'); ul.className = 'cues';
+      (step.cues || []).forEach(({ p, d }) => {
+        const li = document.createElement('li');
+        const a = document.createElement('span'); a.className = 'ar'; a.textContent = ARROW[d] || '·';
+        const t = document.createElement('span'); const pt = document.createElement('span'); pt.className = 'pt'; pt.textContent = p;
+        t.append(pt, document.createTextNode(d)); li.append(a, t); ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    $('pose').textContent = P[step.pose]?.n || ''; $('sk').textContent = P[step.pose]?.s || '';
+    const n = S.flow.steps.length;
+    $('prog').textContent = `${Math.min(idx + 1, n)} / ${n}`;
+  }
+
+  // ---------- audio ----------
+  function ctx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function cueSound() {
+    const c = ctx(), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.15);
+  }
+  async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+
+  // ---------- storage (songs stay on this device) ----------
+  function openDB() {
+    return new Promise(res => {
+      try {
+        const q = indexedDB.open('flowcount', 1);
+        q.onupgradeneeded = () => q.result.createObjectStore('songs', { keyPath: 'id' });
+        q.onsuccess = () => res(q.result); q.onerror = () => res(null);
+      } catch (e) { res(null); }
+    });
+  }
+  function save(t) { if (!db) return; try { db.transaction('songs', 'readwrite').objectStore('songs').put({ id: t.id, name: t.name, blob: t.blob, bpm: t.bpm, offset: t.offset, order: t.order }); } catch (e) {} }
+  function remove(t) { if (!db) return; try { db.transaction('songs', 'readwrite').objectStore('songs').delete(t.id); } catch (e) {} }
+  async function loadAll() {
+    db = await openDB(); if (!db) return;
+    try {
+      const all = await new Promise(res => { const q = db.transaction('songs').objectStore('songs').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+      S.tracks = all.sort((a, b) => a.order - b.order); renderList();
+      if (S.tracks.length) select(S.tracks[0], false);
+    } catch (e) {}
+  }
+
+  // ---------- tempo ----------
+  function setBpm(v) {
+    v = Math.min(240, Math.max(30, Math.round(v * 10) / 10)); if (!isFinite(v)) return;
+    // a song keeps its beat-1 anchor; the metronome keeps its current phase
+    if (S.cur) S.bpm = v;
+    else { const now = clock(), pos = (now - S.offset) / period(); S.bpm = v; S.offset = now - pos * period(); }
+    normOffset();
+    persist(); $('bpmIn').value = S.bpm.toFixed(1);
+  }
+  function persist() { if (S.cur) { S.cur.bpm = S.bpm; S.cur.offset = S.offset; save(S.cur); renderList(); } }
+  $('bpmIn').addEventListener('change', e => setBpm(parseFloat(e.target.value)));
+  $('mark').onclick = () => { keepStep(() => { S.offset = clock(); normOffset(); }); S.lastIdx = null; persist(); };
+  $('cue').onchange = e => { S.cue = e.target.checked; store('fc-cue', S.cue ? '1' : '0'); };
+
+  // ---------- transport ----------
+  function play() {
+    ctx(); keepAwake();
+    if (S.cur) audio.play().catch(() => {}); else S.mStart = performance.now() - S.mPaused * 1000;
+    S.playing = true; S.lastIdx = null; S.lastT = performance.now(); $('play').textContent = 'Pause';
+    S.lastBreath = null;
+  }
+  function pause() {
+    if (S.cur) audio.pause(); else S.mPaused = clock();
+    S.playing = false; $('play').textContent = 'Play';
+    try { wake?.release(); } catch (e) {}
+  }
+  $('play').onclick = () => S.playing ? pause() : play();
+  // jump to a step; lead = show READY until the next breath begins, so the step starts on the beat
+  function goTo(k, lead = true) {
+    S.step = Math.max(0, Math.min(k, S.flow.steps.length)); S.pending = lead; S.armed = false; S.lastBreath = null; S.shown = null; markStepList(); paintStart();
+  }
+  $('restart').onclick = () => {
+    if (S.cur) audio.currentTime = 0; else { S.offset = 0; S.mPaused = 0; S.mStart = performance.now(); }
+    S.lastIdx = null; S.spent = 0; goTo(0);
+  };
+  $('next').onclick = () => goTo(S.step + 1, !S.playing);
+  $('prev').onclick = () => goTo(S.step - 1, !S.playing);
+
+  // step picker: start from anywhere in the sequence
+  function renderSteps() {
+    const ol = $('steps'); ol.innerHTML = '';
+    S.flow.steps.forEach((st, i) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.innerHTML = `<span class="n">${i + 1}</span><span class="b-${st.b}">${st.b === 'i' ? 'IN' : 'EX'}</span><span></span>`;
+      b.lastChild.textContent = (P[st.pose]?.n || '') + (st.hold ? ` · ${st.hold}/5` : '');
+      b.onclick = () => { goTo(i); toggleSteps(false); };
+      li.appendChild(b); ol.appendChild(li);
+    });
+    markStepList();
+  }
+  function markStepList() { [...$('steps').children].forEach((li, i) => li.classList.toggle('now', i === S.step)); }
+  function toggleSteps(open = $('steps').hidden) {
+    $('steps').hidden = !open; $('prog').setAttribute('aria-expanded', open);
+    if (open) $('steps').children[S.step]?.scrollIntoView({ block: 'nearest' });
+  }
+  $('prog').onclick = () => toggleSteps();
+
+  // READY holds Tadasana with free breathing until Start; the sequence then begins on its matching breath
+  function paintStart() {
+    const st = S.flow.steps[S.step], btn = $('start');
+    btn.hidden = !S.pending || !st;
+    btn.textContent = S.armed && st ? `Starts on ${st.b === 'i' ? 'inhale' : 'exhale'}…` : 'Start sequence';
+  }
+  $('start').onclick = () => { if (!S.playing) play(); S.armed = true; paintStart(); };
+
+  function select(t, autoplay) {
+    const was = S.playing; pause();
+    if (S.url) URL.revokeObjectURL(S.url);
+    S.cur = t; S.url = URL.createObjectURL(t.blob); audio.src = S.url;
+    S.bpm = t.bpm || 72; S.offset = t.offset || 0; normOffset(); $('bpmIn').value = S.bpm.toFixed(1);
+    $('tname').textContent = t.name; $('songRow').hidden = false; renderList();
+    if (autoplay || was) audio.addEventListener('canplay', play, { once: true });
+  }
+  audio.addEventListener('ended', () => {
+    const i = S.tracks.indexOf(S.cur);
+    if (i >= 0 && i < S.tracks.length - 1) select(S.tracks[i + 1], true); else pause();
+  });
+  const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+  const fmtLong = s => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}` : fmt(s);
+  $('scrub').addEventListener('input', e => { if (audio.duration) audio.currentTime = e.target.value / 1000 * audio.duration; S.lastIdx = null; });
+
+  // ---------- playlist ----------
+  $('add').onclick = () => { ctx(); $('file').click(); };
+  $('file').onchange = e => {
+    [...e.target.files].forEach(f => {
+      const t = { id: f.name + '|' + f.size + '|' + Date.now(), name: f.name.replace(/\.[^.]+$/, ''), blob: f, bpm: S.bpm, offset: 0, order: Date.now() + Math.random() };
+      S.tracks.push(t); save(t); if (!S.cur) select(t, false);
+    });
+    e.target.value = ''; renderList();
+  };
+  function renderList() {
+    const ul = $('list'); ul.innerHTML = '';
+    if (!S.tracks.length) { ul.innerHTML = '<li class="empty">No songs yet</li>'; return; }
+    S.tracks.forEach(t => {
+      const li = document.createElement('li'); if (t === S.cur) li.className = 'cur';
+      li.innerHTML = `<span class="tname"></span><span class="tbpm">${(+t.bpm).toFixed(1)}</span><button class="x" aria-label="Remove">×</button>`;
+      li.querySelector('.tname').textContent = t.name;
+      li.onclick = ev => {
+        if (ev.target.classList.contains('x')) {
+          S.tracks.splice(S.tracks.indexOf(t), 1); remove(t);
+          if (t === S.cur) { pause(); S.cur = null; audio.removeAttribute('src'); $('songRow').hidden = true; }
+          renderList(); return;
+        }
+        if (t !== S.cur) select(t, S.playing);
+      };
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------- frame loop ----------
+  function frame(now) {
+    if (S.playing) S.spent += Math.min(0.25, (now - S.lastT) / 1000);
+    S.lastT = now;
+    const pos = beatPos(), idx = Math.floor(pos), frac = pos - idx, inBar = ((idx % S.N) + S.N) % S.N, bl = breathBeats();
+    const pre = pos < 0;   // song intro before its first beat 1: bar waits empty
+    if (S.playing && idx !== S.lastIdx) { if (S.lastIdx !== null && !pre && inBar === 0 && S.cue) cueSound(); S.lastIdx = idx; }
+
+    const B = Math.floor(pos / bl);
+    if (S.playing) {
+      // advance only on a normal +1 breath; seeks, song changes and setting changes just resync
+      if (S.lastBreath !== null && B === S.lastBreath + 1) {
+        if (S.pending) { const st = S.flow.steps[S.step]; if (S.armed && st && parity(B) === st.b) { S.pending = false; S.armed = false; paintStart(); } }
+        else S.step = Math.min(S.step + 1, S.flow.steps.length);
+        markStepList();
+      }
+      S.lastBreath = B;
+    }
+    const stepFor = d => S.pending ? null : S.flow.steps[S.step + d] || null;
+    const barStart = idx - inBar;
+    cells.forEach((c, i) => {
+      const d = Math.floor((barStart + i) / bl) - B, st = stepFor(d), bt = st ? st.b : parity(B + d);
+      c.el.classList.toggle('in', bt === 'i'); c.el.classList.toggle('ex', bt === 'e');
+      c.el.classList.toggle('on', !pre && i === inBar); c.el.classList.toggle('done', !pre && i < inBar);
+      c.fill.style.transform = `scaleX(${pre ? 0 : i < inBar ? 1 : i === inBar ? (S.playing ? frac : 1) : 0})`;
+    });
+
+    const steps = S.flow.steps, k = S.step;
+    if (k >= steps.length) showStep(steps[steps.length - 1], 'DONE', 'c-rd', k);
+    else if (S.pending) { const pb = parity(B); showStep(S.flow.setup, pb === 'i' ? 'INHALE' : 'EXHALE', pb === 'i' ? 'c-in' : 'c-ex', k); }
+    else { const st = steps[k]; showStep(st, st.b === 'i' ? 'INHALE' : 'EXHALE', st.b === 'i' ? 'c-in' : 'c-ex', k); }
+
+    $('spent').textContent = fmtLong(S.spent);
+    if (S.cur && audio.duration) { $('tcur').textContent = fmt(audio.currentTime); $('tdur').textContent = fmt(audio.duration); if (document.activeElement !== $('scrub')) $('scrub').value = audio.currentTime / audio.duration * 1000; }
+    requestAnimationFrame(frame);
+  }
+
+  buildBar(); pressed(); renderSteps(); paintStart(); renderList(); loadAll();
+  requestAnimationFrame(t => { S.lastT = t; frame(t); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.playing) keepAwake(); });
+})();
+</script>
+
+</body>
+</html>
